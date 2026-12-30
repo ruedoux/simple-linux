@@ -26,7 +26,7 @@ _reload_program() {
 
   log_start "Started reloading '$command'"
   if pgrep -x "$process" >/dev/null; then
-    pkill "$process"
+    pkill "$process" || true
 
     for _ in {1..50}; do
       if ! pgrep -x "$process" >/dev/null; then
@@ -36,7 +36,7 @@ _reload_program() {
     done
 
     if pgrep -x "$process" >/dev/null; then
-      pkill -9 "$process"
+      pkill -9 "$process" || true
     fi
   fi
 
@@ -45,8 +45,6 @@ _reload_program() {
 }
 
 _render_templates() {
-  local filter="${1:-.}"
-
   local sl_vars
   sl_vars="$(compgen -A variable | grep '^SL_' | sed 's/^/${/;s/$/}/' | tr '\n' ' ')"
 
@@ -64,7 +62,7 @@ _render_templates() {
     mkdir -p "$(dirname "$dest")"
     envsubst "$sl_vars" < "$src" > "$dest"
     log_ok "Exported: $src -> $dest"
-  done < <(jq -r --arg filter "$filter" 'to_entries[] | select(.key | test($filter)) | "\(.key)\t\(.value)"' "$SL_TEMPLATES_JSON")
+  done < <(jq -r 'to_entries[] | "\(.key)\t\(.value)"' "$SL_TEMPLATES_JSON")
 }
 
 _wallpapers_next_index() {
@@ -122,6 +120,7 @@ _wallpapers_resolve() {
 }
 
 _run_matugen() {
+  mkdir -p "$HOME/.config/oh-my-posh"
   matugen image "$WALLPAPER_DEST_PATH" --verbose --prefer saturation --mode "$SL_THEME_MODE";
 }
 
@@ -161,12 +160,17 @@ switch_theme_mode() {
 }
 
 update_packages() {
+  local failed=0
   for pkg in "$SL_ROOT_DIR/packages/"*; do
     [ -e "$pkg" ] || continue
     local package_name
     package_name="$(basename "$pkg")"
-    "$SL_ROOT_DIR/commands/package.sh" install "$SL_ROOT_DIR/packages/$package_name"
+    "$SL_ROOT_DIR/commands/package.sh" install "$SL_ROOT_DIR/packages/$package_name" || {
+      log_err "Package failed: $package_name"
+      failed=1
+    }
   done
+  return "$failed"
 }
 
 update_bashrc() {
@@ -188,18 +192,10 @@ EOF
   update-desktop-database "$HOME/.local/share/applications/"
 }
 
-update_monitors() {
-  source "$SL_ROOT_DIR/.sl-monitors-resolve.sh"
-  monitors_resolve
-  _render_templates "hyprland/(monitors|workspaces|hyprpaper)"
-}
-
 update_themes() {
-  source "$SL_ROOT_DIR/.sl-monitors-resolve.sh"
   local color_scheme="prefer-$SL_THEME_MODE"
   local gtk_theme="adw-gtk3-$SL_THEME_MODE"
 
-  export SL_MAIN_MONITOR="${SL_MAIN_MONITOR:-$(_get_biggest_monitor)}"
   SL_QT_THEME="$(
     case "$SL_THEME_MODE" in
       dark)  printf '%s' "$SL_QT_DARK_THEME" ;;
@@ -208,8 +204,14 @@ update_themes() {
   )"
   export SL_QT_THEME
 
-  export SL_FONT_SIZE_SCALED=$((SL_FONT_SIZE * SL_UI_SCALE))
-  gtk-update-icon-cache -f "$HOME/.local/share/icons/$SL_ICON_THEME"
+  SL_FONT_SIZE_SCALED="$(awk -v s="$SL_FONT_SIZE" -v f="$SL_UI_SCALE" 'BEGIN { printf "%g", s * f }')"
+  export SL_FONT_SIZE_SCALED
+
+  # Hyprland can't start without these files, so generate them before anything that may fail
+  _render_templates
+  _run_matugen
+
+  gtk-update-icon-cache -f "$HOME/.local/share/icons/$SL_ICON_THEME" || log_warn "Could not refresh icon cache for $SL_ICON_THEME"
   gsettings set org.gnome.desktop.interface gtk-theme "$gtk_theme"
   gsettings set org.gnome.desktop.wm.preferences theme "$gtk_theme"
   gsettings set org.gnome.desktop.interface color-scheme "$color_scheme"
@@ -218,8 +220,6 @@ update_themes() {
   gsettings set org.gnome.desktop.interface text-scaling-factor "$SL_UI_SCALE"
   gsettings set org.gnome.desktop.interface font-name "$SL_FONT $SL_FONT_SIZE"
 
-  _render_templates "^(?!hyprland/(monitors|workspaces|hyprpaper))"
-  _run_matugen
   _reload_program qs
 }
 
@@ -293,13 +293,14 @@ update_wallpaper() {
 _init_pyenv() {
   export PYENV_ROOT="${PYENV_ROOT:-$HOME/.pyenv}"
   if [[ -x "$PYENV_ROOT/bin/pyenv" ]]; then
-    eval "$("$PYENV_ROOT/bin/pyenv" init - bash)"
+    eval "$("$PYENV_ROOT/bin/pyenv" init - bash)" || log_warn "pyenv init reported an error"
   else
     log_warn "pyenv not found at $PYENV_ROOT/bin/pyenv — run update-packages first"
   fi
 }
 
 update_python() {
+  _init_pyenv
   if ! command -v pyenv >/dev/null 2>&1; then
     log_warn "pyenv not installed — skipping python setup"
     return 0
@@ -360,16 +361,30 @@ setup_dev_env() {
   fi
 }
 
+# Runs every step even if an earlier one failed, then reports overall status.
+# No "run_step ... ||" here: that would disable errexit inside the step.
 reload_all() {
+  set +e
+  local failed=0
   run_step update_bashrc "updating bashrc"
+  ((failed += $?))
   run_step update_yazi_desktop "installing yazi desktop entry"
+  ((failed += $?))
   run_step update_packages "updating packages"
-  run_step _init_pyenv "initializing pyenv"
+  ((failed += $?))
   run_step update_python "updating python (pyenv)"
+  ((failed += $?))
   run_step update_flatpacks "updating flatpacks"
+  ((failed += $?))
   run_step update_wallpaper "updating wallpaper"
-  run_step update_monitors "updating monitors"
+  ((failed += $?))
   run_step update_themes "updating themes"
+  ((failed += $?))
+
+  if [[ $failed -gt 0 ]]; then
+    log_err "$failed step(s) failed, see above"
+    return 1
+  fi
 }
 
 usage() {
@@ -382,7 +397,6 @@ usage() {
   echo "  $cmd update-bashrc"
   echo "  $cmd update-python"
   echo "  $cmd update-themes"
-  echo "  $cmd update-monitors"
   echo "  $cmd update-flatpacks"
   echo "  $cmd update-wallpaper --path [path]"
   echo "  $cmd remove-wallpaper --name [name]"
@@ -428,10 +442,6 @@ case "${1:-}" in
   update-themes)
     shift
     run_step update_themes "updating themes"
-    ;;
-  update-monitors)
-    shift
-    run_step update_monitors "updating monitors"
     ;;
   update-wallpaper)
     shift

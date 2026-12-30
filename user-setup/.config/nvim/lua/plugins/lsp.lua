@@ -56,7 +56,8 @@ function M.setup()
       require("fzf-lua").lsp_definitions({ jump1 = true })
     end, vim.tbl_extend("force", opts, { desc = "Go to definition" }))
 
-    vim.keymap.set("n", "<leader>gD", vim.lsp.buf.definition, vim.tbl_extend("force", opts, { desc = "Go to definition (native)" }))
+    vim.keymap.set("n", "<leader>gD", vim.lsp.buf.definition,
+      vim.tbl_extend("force", opts, { desc = "Go to definition (native)" }))
 
     vim.keymap.set("n", "<leader>gS", function()
       vim.cmd("vsplit")
@@ -190,6 +191,7 @@ function M.setup()
     },
   })
 
+  -- rustaceanvim starts rust-analyzer itself
   vim.g.rustaceanvim = {
     server = {
       capabilities = require("blink.cmp").get_lsp_capabilities(),

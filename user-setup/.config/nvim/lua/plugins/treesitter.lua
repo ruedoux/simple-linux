@@ -6,8 +6,8 @@ function M.setup()
     vim.schedule(function()
       vim.notify(
         "[treesitter] No C compiler found (gcc/cc missing). "
-          .. "Install with: sudo pacman -S gcc\n"
-          .. "Then run :TSEnsure to install parsers.",
+        .. "Install with: sudo pacman -S gcc\n"
+        .. "Then run :TSEnsure to install parsers.",
         vim.log.levels.WARN
       )
     end)
@@ -32,6 +32,17 @@ function M.setup()
   if #missing > 0 then
     treesitter.install(missing)
   end
+
+  vim.api.nvim_create_autocmd("FileType", {
+    group = vim.api.nvim_create_augroup("TreesitterHighlight", { clear = true }),
+    callback = function(args)
+      local lang = vim.treesitter.language.get_lang(args.match)
+      if vim.tbl_contains(ensure_installed, lang) then
+        -- Falls back to regex highlighting if the parser isnt built yet
+        pcall(vim.treesitter.start, args.buf, lang)
+      end
+    end,
+  })
 
   vim.api.nvim_create_user_command("TSEnsure", function()
     local current = ts_config.get_installed()

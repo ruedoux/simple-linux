@@ -21,7 +21,7 @@ Singleton {
   }
 
   function _runUpdateWallpaper(path) {
-    EventBus.runDetached([Settings.slUserPath, "controller", "update-wallpaper", "--path", path], Settings.logFile)
+    EventBus.runDetached([Settings.slUserPath, "controller", "update-wallpaper", "--path", path], Settings.logPath)
     EventBus.wallpaperVisible = false
   }
 

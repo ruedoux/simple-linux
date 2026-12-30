@@ -12,7 +12,7 @@ Singleton {
   readonly property string terminal: "${SL_TERMINAL}"
   
   // Screen
-  // Poll until the configured main monitor appears, then lock in.
+  // Poll until the configured main monitor appears, then lock in (biggest one if unset).
   // No fallback — avoids rendering the bar on the wrong monitor when
   // screens are detected out of order during cold boot.
   // After hyprlock login, qs is fully restarted with a fresh screen reference.
@@ -23,7 +23,8 @@ Singleton {
     repeat: true
     running: true
     onTriggered: {
-      const correct = Quickshell.screens.find(s => s.name === monitorName)
+      const biggestFirst = [...Quickshell.screens].sort((a, b) => b.width * b.height - a.width * a.height)
+      const correct = monitorName === "" ? biggestFirst[0] : biggestFirst.find(s => s.name === monitorName)
       if (correct) {
         screen = correct
         stop()

@@ -5,8 +5,19 @@ set -euo pipefail
 SETUP_SCRIPT_DIR="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 source "$SETUP_SCRIPT_DIR/.config/simple-linux/.sl-lib.sh"
 
+# Paths (relative to .config) that update-themes generates from templates.
+generated_files() {
+  local src="$SETUP_SCRIPT_DIR/.config"
+  {
+    jq -r '.[]' "$src/simple-linux/templates/templates.json"
+    sed -n "s/^output_path = '\(.*\)'/\1/p" "$src/matugen/config.toml"
+  } | sed 's|^.*/\.config/||'
+}
+
 copy_dots() {
   local src="$SETUP_SCRIPT_DIR/.config"
+  local generated
+  generated="$(generated_files)"
 
   # Paths preserved across re-runs, keyed by .config subdir and relative to it.
   # Directories are merged (rsync, no --delete); files are installed once if
@@ -30,6 +41,11 @@ copy_dots() {
 
     local paths
     local path
+    # Keep the current generated files until update-themes replaces them
+    while IFS= read -r path; do
+      [[ "$path" == "$name"/* ]] && excludes+=(--exclude="/${path#"$name"/}")
+    done <<< "$generated"
+
     if [[ -n "${preserve[$name]:-}" ]]; then
       read -r -a paths <<< "${preserve[$name]}"
       for path in "${paths[@]}"; do
@@ -71,7 +87,7 @@ start_user_services() {
   local services=(pipewire pipewire-pulse wireplumber hyprsunset)
   for service in "${services[@]}"; do
     if systemctl --user cat "$service" &>/dev/null; then
-      systemctl --user enable --now "$service"
+      systemctl --user enable --now "$service" || log_warn "Could not start user service '$service'"
     else
       log_warn "User service '$service' not found, skipping."
     fi

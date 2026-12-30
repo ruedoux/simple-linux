@@ -21,16 +21,28 @@ log_ok()   { echo -e "${GREEN}  v $*${RESET}"; }
 log_warn() { echo -e "${YELLOW}  w $*${RESET}"; }
 log_err()  { echo -e "${RED}  x $*${RESET}" >&2; }
 
+CURRENT_STEP=""
+
+# Scripts that set their own EXIT trap must call this first in it.
+report_failed_step() {
+  local status=$?
+  if [[ $status -ne 0 && -n "$CURRENT_STEP" ]]; then
+    log_err "FAILED: ${CURRENT_STEP}"
+  fi
+}
+trap report_failed_step EXIT
+
+# Needs "set -e" in the caller. Don't wrap fn in if/&&/||: that disables errexit inside it.
 run_step() {
   local fn="$1"
   local message="$2"
+  local parent_step="$CURRENT_STEP"
 
+  CURRENT_STEP="$message"
   log_step "Started ${message}"
-  if ! "$fn"; then
-    log_err "FAILED: ${message}"
-    exit 1
-  fi
+  "$fn"
   log_ok "Finished ${message}"
+  CURRENT_STEP="$parent_step"
 }
 
 pause_before_reboot() {

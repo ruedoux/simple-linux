@@ -32,7 +32,16 @@ run_step() {
   shift 2
 
   log_start "Started ${message}"
-  if ! "$fn" "$@"; then
+
+  # Calling fn inside if/&&/|| would disable errexit within it.
+  local status=0 caller_errexit=false
+  [[ $- == *e* ]] && caller_errexit=true
+  set +e
+  (set -e; "$fn" "$@")
+  status=$?
+  [[ "$caller_errexit" == true ]] && set -e
+
+  if [[ $status -ne 0 ]]; then
     log_err "FAILED: ${message}"
     return 1
   fi

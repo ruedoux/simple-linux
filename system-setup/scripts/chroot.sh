@@ -7,7 +7,7 @@ source /root/.lib.sh
 
 setup_locale() {
   ln -sf "/usr/share/zoneinfo/${TIMEZONE}" /etc/localtime
-  hwclock --systohc
+  hwclock --systohc || log_warn "Could not sync the hardware clock"
   for locale in $LOCALES; do
     if ! grep -q "^#\?${locale}" /etc/locale.gen; then
       log_err "Locale '${locale}' not found in /etc/locale.gen"

@@ -74,7 +74,8 @@ warn_and_wait() {
 
 partition_disk() {
   wipefs -a "$DRIVE"
-  sgdisk --zap-all "$DRIVE"
+  # Can exit non-zero on a corrupt old table even though the wipe worked
+  sgdisk --zap-all "$DRIVE" || log_warn "sgdisk reported a problem while wiping the old partition table"
   sgdisk -n "1:0:+${EFI_SIZE}" -t 1:ef00 "$DRIVE"
   sgdisk -n 2:0:0 -t 2:8309 "$DRIVE"
   partprobe "$DRIVE"

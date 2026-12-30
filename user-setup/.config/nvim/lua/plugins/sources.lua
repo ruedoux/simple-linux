@@ -14,6 +14,10 @@ function M.setup()
     "https://www.github.com/neovim/nvim-lspconfig",
     "https://github.com/mason-org/mason.nvim",
     {
+      src = "https://github.com/mrcjkb/rustaceanvim",
+      version = vim.version.range("^9"),
+    },
+    {
       src = "https://github.com/saghen/blink.cmp",
       version = vim.version.range("1.*"),
     },

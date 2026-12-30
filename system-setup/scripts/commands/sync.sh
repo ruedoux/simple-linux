@@ -284,8 +284,12 @@ SMARTD_CONF
     log_ok "smartd.conf configured"
   fi
 
-  sudo systemctl enable --now smartd
-  log_ok "smartd service enabled"
+  # smartd refuses to start without S.M.A.R.T. capable disks (e.g. in a VM)
+  if sudo systemctl enable --now smartd; then
+    log_ok "smartd service enabled"
+  else
+    log_warn "smartd could not be started, S.M.A.R.T. monitoring is inactive"
+  fi
 }
 
 reset_reminder_stamps() {
@@ -469,7 +473,8 @@ main() {
     esac
   done
 
-  trap 'sudo -k 2>/dev/null || true' EXIT INT TERM
+  trap 'report_failed_step; sudo -k 2>/dev/null || true' EXIT
+  trap 'sudo -k 2>/dev/null || true' INT TERM
   setup_logging
 
   if [ "$CHECK_ONLY" -eq 1 ]; then

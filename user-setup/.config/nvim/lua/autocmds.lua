@@ -24,6 +24,7 @@ function M.setup()
       "*.cpp",
       "*.h",
       "*.hpp",
+      "*.rs",
     },
     callback = function(args)
       if vim.bo[args.buf].buftype ~= "" then return end
