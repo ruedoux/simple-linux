@@ -72,6 +72,8 @@ PanelWindow {
             ContainerLabel {
               Layout.fillWidth: true
               text: card.modelData.summary
+              wrapMode: Text.Wrap
+              maximumLineCount: 2
               elide: Text.ElideRight
               font.bold: true
             }
@@ -79,8 +81,9 @@ PanelWindow {
             ContainerLabel {
               Layout.fillWidth: true
               visible: text !== ""
-              text: card.modelData.body
-              wrapMode: Text.WordWrap
+              text: card.modelData.body.replace(/\n/g, "<br>")
+              textFormat: Text.StyledText
+              wrapMode: Text.Wrap
             }
           }
         }

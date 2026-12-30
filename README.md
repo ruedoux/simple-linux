@@ -1,11 +1,9 @@
 # simple-linux
 
-two phase setup that takes a machine from Arch ISO boot to a complete desktop environment, then keeps it updated and themed — all without touching root for daily management (sudo access is still required for updates).
+Takes a machine from the Arch ISO to a themed Hyprland desktop, and keeps it updated.
 
-- **[system-setup/](system-setup/)** — Root level Arch installer: LUKS2 + Btrfs + UKI + Secure Boot + Hyprland
-- **[user-setup/](user-setup/)** — User dotfiles, theming engine, custom package manager, and CLI toolkit (never needs sudo)
-
-## Preview
+- **[system-setup/](system-setup/README.md)**: Arch installer and system updates (root)
+- **[user-setup/](user-setup/README.md)**: dotfiles, theming, user level package manager and CLI tools (no root)
 
 <p align="center">
   <img src="preview-light.webp" width="48%" alt="Simple Linux — Light theme">
@@ -13,20 +11,12 @@ two phase setup that takes a machine from Arch ISO boot to a complete desktop en
   <img src="preview-dark.webp" width="48%" alt="Simple Linux — Dark theme">
 </p>
 
-<p align="center"><em>Dynamic theming with light/dark mode switching, powered by matugen</em></p>
+## Features
 
-## Feature Highlights
+- LUKS2 encrypted Btrfs, Unified Kernel Images without a bootloader, Secure Boot with custom keys
+- Light and dark themes generated from the wallpaper with matugen
+- Quickshell desktop shell: bar, notifications, app menu, wallpaper browser
+- PKGBUILD style packages installed into `$HOME`
+- Tools for backups, containers, git accounts and coding agents
 
-- **Full disk encryption** — LUKS2 on Btrfs subvolumes (`@`, `@home`, `@swap`, `@var_log`, `@var_cache_pacman`)
-- **Unified Kernel Images** — UEFI direct boot, no bootloader; signed with custom Secure Boot keys
-- **Material Design 3 theming** — matugen powered palette extracted from wallpaper, injected into every UI surface
-- **User level simple package manager** — PKGBUILD format, installs into `$HOME`, manifest tracked, never needs sudo
-- **Custom desktop shell** — Quickshell (Qt/QML): status bar, notifications, app menu, wallpaper browser
-- **CLI toolkit** — backups (restic), containers (nerdctl/compose), git identity switching, and more
-- **Idempotent** — every script is safe to run repeatedly
-
-## See Also
-
-- [system-setup/README.md](system-setup/README.md) — Full install documentation, prerequisites, quick start, and all `settings.default.env` options
-- [user-setup/README.md](user-setup/README.md) — User setup, controller commands, theming pipeline, package manager, CLI tools, and desktop components
-- [Wallpaper attributions](user-setup/.config/simple-linux/files/README.md)
+[Wallpaper attributions](user-setup/.config/simple-linux/files/README.md)

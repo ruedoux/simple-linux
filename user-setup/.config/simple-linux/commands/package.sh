@@ -6,21 +6,13 @@ set -euo pipefail
 # Declared here so shellcheck recognizes them.
 declare -ga source=() sha256sums=() depends=()
 
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-RESET='\033[0m'
-
-info()    { echo -e "${GREEN}[INFO]${RESET} $*"; }
-warning() { echo -e "${YELLOW}[WARN]${RESET} $*"; }
-error()   { echo -e "${RED}[ERROR]${RESET} $*" >&2; }
+source "$(dirname "$(dirname "$(realpath "${BASH_SOURCE[0]}")")")/.sl-lib.sh"
 
 configure_environment() {
   : "${HOME:?HOME must be set}"
   INSTALL_ROOT="${INSTALL_ROOT:-$HOME}"
   XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
   DB_DIR="${DB_DIR:-$XDG_DATA_HOME/install-package/db}"
-  DEBUG="${DEBUG:-false}"
 }
 
 configure_environment
@@ -71,30 +63,8 @@ db_remove() {
 
 is_archive() {
   case "$1" in
-    *.tar.bz2|*.tar.gz|*.tar.xz|*.bz2|*.rar|*.gz|*.tar|*.tbz2|*.tgz|*.zip|*.Z|*.7z) return 0 ;;
+    *.tar|*.tar.*|*.tgz|*.zip) return 0 ;;
     *) return 1 ;;
-  esac
-}
-
-extract() {
-  local archive="$1" dest="${2:-.}"
-  if [ ! -f "$archive" ]; then
-    error "'$archive' is not a valid file!"
-    return 1
-  fi
-  mkdir -p "$dest"
-  case $archive in
-    *.tar.bz2|*.tbz2) tar xjf "$archive" -C "$dest" ;;
-    *.tar.gz|*.tgz)   tar xzf "$archive" -C "$dest" ;;
-    *.tar.xz)         tar xJf "$archive" -C "$dest" ;;
-    *.tar)            tar xf "$archive" -C "$dest" ;;
-    *.zip)            unzip -q "$archive" -d "$dest" ;;
-    *.rar)            rar x "$archive" "$dest/" ;;
-    *.7z)             7z x "$archive" "-o$dest" ;;
-    *.bz2)            cp -- "$archive" "$dest/" && bunzip2 "$dest/$(basename "$archive")" ;;
-    *.gz)             cp -- "$archive" "$dest/" && gunzip "$dest/$(basename "$archive")" ;;
-    *.Z)              cp -- "$archive" "$dest/" && uncompress "$dest/$(basename "$archive")" ;;
-    *) error "Don't know how to extract '$archive'"; return 1 ;;
   esac
 }
 
@@ -103,7 +73,7 @@ contains_variable() {
   shift
   for var in "$@"; do
     grep -qE "^${var}[=(]" "$config_path" || {
-      error "Variable '$var' is required in $config_path"
+      log_err "Variable '$var' is required in $config_path"
       return 1
     }
   done
@@ -117,14 +87,14 @@ source_filename() {
     filename=$(basename "${entry%%::*}")
   fi
   case "$filename" in
-    ""|*/*|.|..) error "Invalid source filename '$filename' in entry '$entry'"; return 1 ;;
+    ""|*/*|.|..) log_err "Invalid source filename '$filename' in entry '$entry'"; return 1 ;;
   esac
   printf '%s\n' "$filename"
 }
 
 verify_checksums() {
   if [ "${#source[@]}" -ne "${#sha256sums[@]}" ]; then
-    error "Number of sources and checksums don't match"
+    log_err "Number of sources and checksums don't match"
     return 1
   fi
 
@@ -134,7 +104,7 @@ verify_checksums() {
 
     info "Verifying checksum for $filename..."
     echo "${sha256sums[$i]}  $filename" | sha256sum -c - || {
-      error "Checksum verification failed for $filename"
+      log_err "Checksum verification failed for $filename"
       return 1
     }
   done
@@ -155,7 +125,7 @@ download_sources() {
     else
       info "Downloading $filename..."
       curl -fsSL -o "$filename" "$url" || {
-        error "Failed to download $url"
+        log_err "Failed to download $url"
         return 1
       }
     fi
@@ -167,7 +137,7 @@ check_dependencies() {
   for dep in "${depends[@]}"; do
     [ -n "$dep" ] || continue
     pacman -Qq "$dep" &>/dev/null || {
-      error "Dependency '$dep' is not installed. Install it first with: sudo pacman -S $dep"
+      log_err "Dependency '$dep' is not installed. Install it first with: sudo pacman -S $dep"
       exit 1
     }
   done
@@ -175,7 +145,7 @@ check_dependencies() {
 
 install_cmd() {
   declare -f package > /dev/null || {
-    error "package() function not found in $FILE"
+    log_err "package() function not found in $FILE"
     exit 1
   }
 
@@ -204,7 +174,7 @@ install_cmd() {
     local filename
     filename=$(source_filename "$entry") || return 1
     if is_archive "$filename"; then
-      extract "$srcdir/$filename" "$srcdir"
+      bsdtar -xf "$filename"
     else
       info "Source '$filename' is not an archive, staging as-is"
     fi
@@ -228,7 +198,7 @@ install_cmd() {
   build_manifest_from_pkgdir "$manifest" || return 1
 
   if [ ! -s "$manifest" ]; then
-    warning "package() produced no files in \$pkgdir, aborting install"
+    log_warn "package() produced no files in \$pkgdir, aborting install"
     return 1
   fi
 
@@ -248,8 +218,8 @@ build_manifest_from_pkgdir() {
   while IFS= read -r -d '' rel; do
     rel="${rel#./}"
     case "$rel" in
-      ""|/*|*$'\n'*) error "Refusing unsupported staged path: '$rel'"; return 1 ;;
-      ..|../*|*/../*|*/..) error "Refusing path traversal in staged path: '$rel'"; return 1 ;;
+      ""|/*|*$'\n'*) log_err "Refusing unsupported staged path: '$rel'"; return 1 ;;
+      ..|../*|*/../*|*/..) log_err "Refusing path traversal in staged path: '$rel'"; return 1 ;;
     esac
     printf '%s\n' "$rel" >> "$manifest"
   done < <(cd "$pkgdir" && find . \( -type f -o -type l \) -print0)
@@ -274,11 +244,11 @@ abort_on_file_conflicts() {
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     if [ -n "${owner[$rel]+x}" ]; then
-      error "File conflict: '$rel' is already owned by package '${owner[$rel]}'"
+      log_err "File conflict: '$rel' is already owned by package '${owner[$rel]}'"
       conflict=1
     fi
   done < "$manifest"
-  [ "$conflict" -eq 0 ] || { error "Aborting due to file conflicts"; return 1; }
+  [ "$conflict" -eq 0 ] || { log_err "Aborting due to file conflicts"; return 1; }
 }
 
 # Removes files present in the old manifest but no longer in the new one.
@@ -309,7 +279,7 @@ uninstall_cmd() {
   files="$(db_get_files "$pkgname")"
 
   if [ -z "$files" ]; then
-    error "Package '$pkgname' not installed, or has no recorded manifest"
+    log_err "Package '$pkgname' not installed, or has no recorded manifest"
     exit 1
   fi
 
@@ -366,7 +336,7 @@ cleanup() {
 
 source_package_file() {
   [ -z "$FILE" ] && usage
-  [ -f "$FILE" ] || { error "Package file '$FILE' not found"; exit 1; }
+  [ -f "$FILE" ] || { log_err "Package file '$FILE' not found"; exit 1; }
   contains_variable "$FILE" pkgname pkgver source sha256sums pkgrel
   source "$FILE"
 
@@ -387,7 +357,7 @@ ensure_package_variables_are_arrays() {
 # Rejects path separators/traversal to keep pkgname confined to $DB_DIR.
 validate_pkgname() {
   case "$1" in
-    ""|*/*|.|..) error "Invalid pkgname '$1'"; exit 1 ;;
+    ""|*/*|.|..) log_err "Invalid pkgname '$1'"; exit 1 ;;
   esac
 }
 
@@ -410,11 +380,11 @@ prepare_package_env() {
 }
 
 usage() {
-  local cmd="${SL_USER_CMD:-sl-user package}"
+  local cmd="sl-user package"
   echo "Usage: $cmd install <package-file> [--force]"
   echo "       $cmd uninstall <package-file|package-name>"
   echo "       $cmd [install|uninstall] --file|-F <package-file> [--force]"
-  echo "       $cmd list   (or: $cmd --list)"
+  echo "       $cmd list"
   echo
   echo "PKGBUILD convention: package() installs into \$pkgdir using \$HOME-relative"
   echo "subpaths, e.g. \${pkgdir}/.local/bin/foo, \${pkgdir}/.local/share/icons/bar."
@@ -432,7 +402,7 @@ while [[ $# -gt 0 ]]; do
       FORCE=1
       ;;
     --file|-F)
-      [ $# -ge 2 ] || { error "Option '$1' requires an argument"; usage; }
+      [ $# -ge 2 ] || { log_err "Option '$1' requires an argument"; usage; }
       FILE="$2"
       shift
       ;;
@@ -440,11 +410,11 @@ while [[ $# -gt 0 ]]; do
       ACTION="$1"
       ;;
     -*)
-      error "Unknown option '$1'"
+      log_err "Unknown option '$1'"
       usage
       ;;
     *)
-      [ -z "$FILE" ] || { error "Unexpected argument '$1'"; usage; }
+      [ -z "$FILE" ] || { log_err "Unexpected argument '$1'"; usage; }
       FILE="$1"
       ;;
   esac
@@ -466,7 +436,7 @@ case "$ACTION" in
     list_cmd
     ;;
   *)
-    error "Unknown action '$ACTION'"
+    log_err "Unknown action '$ACTION'"
     usage
     ;;
 esac

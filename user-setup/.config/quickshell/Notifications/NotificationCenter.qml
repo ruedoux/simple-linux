@@ -142,17 +142,15 @@ PanelWindow {
                 ContainerLabel {
                   Layout.fillWidth: true
                   text: card.model.summary
+                  wrapMode: Text.Wrap
+                  maximumLineCount: 2
                   elide: Text.ElideRight
                   font.bold: true
                 }
 
                 ContainerLabel {
-                  text: card.model.time
-                  color: Colors.outline
-                }
-
-                ContainerLabel {
                   id: removeContainer
+                  Layout.alignment: Qt.AlignTop
                   text: ""
                   font.bold: true
                   color: Colors.error
@@ -168,16 +166,28 @@ PanelWindow {
               ContainerLabel {
                 Layout.fillWidth: true
                 visible: text !== ""
-                text: card.model.body
-                wrapMode: Text.WordWrap
+                text: card.model.body.replace(/\n/g, "<br>")
+                textFormat: Text.StyledText
+                wrapMode: Text.Wrap
               }
 
-              ContainerLabel {
+              RowLayout {
                 Layout.fillWidth: true
-                visible: text !== ""
-                text: card.model.appName
-                color: Colors.outline
-                font.pixelSize: Settings.fontSize - 2
+                spacing: Settings.marginMedium
+
+                ContainerLabel {
+                  Layout.fillWidth: true
+                  text: card.model.appName
+                  elide: Text.ElideRight
+                  color: Colors.outline
+                  font.pixelSize: Settings.fontSize - 2
+                }
+
+                ContainerLabel {
+                  text: card.model.time
+                  color: Colors.outline
+                  font.pixelSize: Settings.fontSize - 2
+                }
               }
             }
           }

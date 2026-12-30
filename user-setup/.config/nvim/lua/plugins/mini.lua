@@ -21,6 +21,11 @@ function M.setup()
   })
 
   require("mini.git").setup({})
+  require("mini.statusline").setup({})
+  vim.api.nvim_create_autocmd("FileType", {
+    pattern = "NvimTree",
+    callback = function(args) vim.b[args.buf].ministatusline_disable = true end,
+  })
 end
 
 return M

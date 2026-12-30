@@ -9,7 +9,6 @@ local config = require("config")
 
 require("colorscheme").setup(config)
 require("options").setup(config)
-require("statusline").setup()
 require("keymaps").setup()
 require("autocmds").setup()
 

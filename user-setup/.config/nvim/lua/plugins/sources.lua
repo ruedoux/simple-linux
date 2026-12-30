@@ -21,7 +21,6 @@ function M.setup()
       src = "https://github.com/saghen/blink.cmp",
       version = vim.version.range("1.*"),
     },
-    "https://github.com/L3MON4D3/LuaSnip",
     "https://github.com/romgrk/barbar.nvim",
     "https://github.com/nvim-tree/nvim-web-devicons",
     "https://github.com/MeanderingProgrammer/render-markdown.nvim",

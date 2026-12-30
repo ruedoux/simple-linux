@@ -20,11 +20,54 @@ if [[ ! -t 1 ]]; then
   exec >> "$SL_LOG_FILE" 2>&1
 fi
 
+# Each command runs the function of the same name, with _ instead of -.
+COMMANDS=(
+  "reload-all"
+  "config"
+  "reload-quickshell"
+  "update-packages"
+  "update-bashrc"
+  "update-python"
+  "update-themes"
+  "update-flatpacks"
+  "update-wallpaper [--path <file>]"
+  "remove-wallpaper --name <name>"
+  "switch-theme-mode"
+  "setup-dev-env"
+)
+
+RELOAD_ALL_STEPS=(
+  update-bashrc
+  update-yazi-desktop
+  update-packages
+  update-python
+  update-flatpacks
+  apply-wallpaper
+  update-themes
+  reload-quickshell
+)
+
+run_command() {
+  local name="$1"
+  shift
+  run_step "${name//-/_}" "$name" "$@"
+}
+
+# Prints the value of a command's only option, or nothing if it wasn't given.
+_option_value() {
+  local long="$1" short="$2"
+  shift 2
+  case "${1:-}" in
+    "") ;;
+    "$long"|"$short") echo "${2:?$1 needs a value}" ;;
+    *) log_err "Unknown option: $1"; return 1 ;;
+  esac
+}
+
 _reload_program() {
   local process="$1"
-  local command="${2:-$1}"
 
-  log_start "Started reloading '$command'"
+  log_start "Started reloading '$process'"
   if pgrep -x "$process" >/dev/null; then
     pkill "$process" || true
 
@@ -40,8 +83,8 @@ _reload_program() {
     fi
   fi
 
-  nohup $command >/dev/null 2>&1 &
-  log_success "Finished reloading '$command'"
+  nohup "$process" >/dev/null 2>&1 &
+  log_success "Finished reloading '$process'"
 }
 
 _render_templates() {
@@ -65,58 +108,31 @@ _render_templates() {
   done < <(jq -r 'to_entries[] | "\(.key)\t\(.value)"' "$SL_TEMPLATES_JSON")
 }
 
-_wallpapers_next_index() {
-  mkdir -p "$SL_WALLPAPERS_DIR"
-
-  local used=()
-  local f base
-  for f in "$SL_WALLPAPERS_DIR"/wallpaper-*.*; do
-    [ -e "$f" ] || continue
-    base="$(basename "$f")"
-    if [[ "$base" =~ ^wallpaper-([0-9]+)\.[^.]+$ ]]; then
-      used+=("${BASH_REMATCH[1]}")
-    fi
-  done
-
-  local idx=0
-  while [[ " ${used[*]:-} " == *" $idx "* ]]; do
-    idx=$((idx + 1))
-  done
-  echo "$idx"
-}
-
-_wallpapers_resolve() {
-  local src="$1"
+# Copies a new wallpaper into the collection and prints its name there.
+_store_wallpaper() {
+  local src
+  src="$(realpath "$1")"
 
   if [ ! -f "$src" ]; then
-    log_err "Error: File '$src' not found." >&2
+    log_err "File '$src' not found."
     return 1
   fi
 
   mkdir -p "$SL_WALLPAPERS_DIR"
+  local name
+  name="$(basename "$src")"
 
-  local resolved_src wallpapers_dir_real
-  resolved_src="$(realpath "$src")"
-  wallpapers_dir_real="$(realpath "$SL_WALLPAPERS_DIR")"
-
-  if [[ "$resolved_src" == "$wallpapers_dir_real"/* ]]; then
-    local existing
-    existing="$(basename "$resolved_src")"
-    if [[ "$existing" =~ ^wallpaper-[0-9]+\.[^.]+$ ]]; then
-      echo "$existing"
-      return 0
-    fi
+  if [[ "$(dirname "$src")" != "$(realpath "$SL_WALLPAPERS_DIR")" || ! "$name" =~ ^wallpaper-[0-9]+\.[^.]+$ ]]; then
+    local extension="png" index=0
+    [[ "$name" == *.* ]] && extension="${name##*.}"
+    while compgen -G "$SL_WALLPAPERS_DIR/wallpaper-$index.*" >/dev/null; do
+      index=$((index + 1))
+    done
+    name="wallpaper-$index.$extension"
+    cp -f "$src" "$SL_WALLPAPERS_DIR/$name"
   fi
 
-  local ext="${src##*.}"
-  [[ "$ext" == "$src" ]] && ext="png"
-
-  local idx dest_name
-  idx="$(_wallpapers_next_index)"
-  dest_name="wallpaper-${idx}.${ext}"
-
-  cp -f "$src" "$SL_WALLPAPERS_DIR/$dest_name"
-  echo "$dest_name"
+  echo "$name"
 }
 
 _run_matugen() {
@@ -128,6 +144,11 @@ _run_matugen() {
 }
 
 _validate_config() {
+  if [[ "$SL_THEME_MODE" != "dark" && "$SL_THEME_MODE" != "light" ]]; then
+    log_err "Unknown theme mode '$SL_THEME_MODE', pick one of [dark/light]"
+    return 1
+  fi
+
   local var val
   for var in SL_WORKSPACE_COUNT SL_NOTIFICATION_TIMEOUT_MS SL_FONT_SIZE; do
     val="${!var:-}"
@@ -144,32 +165,31 @@ _validate_config() {
       return 1
     fi
   done
-  return 0
+}
+
+config() {
+  "${EDITOR:-nvim}" "$SL_CONFIG_PATH"
+}
+
+reload_quickshell() {
+  _reload_program qs
 }
 
 switch_theme_mode() {
-  case "$SL_THEME_MODE" in
-    light)
-      toolset.update_config_variable "$SL_CONFIG_PATH" "SL_THEME_MODE" "dark"
-      export SL_THEME_MODE="dark"
-      ;;
-    dark)
-      toolset.update_config_variable "$SL_CONFIG_PATH" "SL_THEME_MODE" "light"
-      export SL_THEME_MODE="light"
-      ;;
-  esac
+  local new_mode="dark"
+  [[ "$SL_THEME_MODE" == "dark" ]] && new_mode="light"
 
+  toolset.update_config_variable "$SL_CONFIG_PATH" "SL_THEME_MODE" "$new_mode"
+  SL_THEME_MODE="$new_mode"
   update_themes
 }
 
 update_packages() {
-  local failed=0
+  local failed=0 pkg
   for pkg in "$SL_ROOT_DIR/packages/"*; do
     [ -e "$pkg" ] || continue
-    local package_name
-    package_name="$(basename "$pkg")"
-    "$SL_ROOT_DIR/commands/package.sh" install "$SL_ROOT_DIR/packages/$package_name" || {
-      log_err "Package failed: $package_name"
+    "$SL_ROOT_DIR/commands/package.sh" install "$pkg" || {
+      log_err "Package failed: $(basename "$pkg")"
       failed=1
     }
   done
@@ -199,13 +219,8 @@ update_themes() {
   local color_scheme="prefer-$SL_THEME_MODE"
   local gtk_theme="adw-gtk3-$SL_THEME_MODE"
 
-  SL_QT_THEME="$(
-    case "$SL_THEME_MODE" in
-      dark)  printf '%s' "$SL_QT_DARK_THEME" ;;
-      light) printf '%s' "$SL_QT_LIGHT_THEME" ;;
-    esac
-  )"
-  export SL_QT_THEME
+  export SL_QT_THEME="$SL_QT_LIGHT_THEME"
+  [[ "$SL_THEME_MODE" == "dark" ]] && SL_QT_THEME="$SL_QT_DARK_THEME"
 
   SL_FONT_SIZE_SCALED="$(awk -v s="$SL_FONT_SIZE" -v f="$SL_UI_SCALE" 'BEGIN { printf "%g", s * f }')"
   export SL_FONT_SIZE_SCALED
@@ -225,25 +240,11 @@ update_themes() {
 }
 
 remove_wallpaper() {
-  local name=""
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      -n|--name)
-        name="$2"
-        shift 2
-        ;;
-      -*)
-        echo "Unknown option: $1"
-        return 1
-        ;;
-      *)
-        break
-        ;;
-    esac
-  done
+  local name
+  name="$(_option_value --name -n "$@")"
 
   if [ -z "$name" ]; then
-    log_err "--name is required." >&2
+    log_err "--name is required."
     return 1
   fi
 
@@ -255,39 +256,28 @@ remove_wallpaper() {
   rm -f "$SL_WALLPAPERS_DIR/$name"
 }
 
+# Without --path, reapplies the current wallpaper.
 update_wallpaper() {
-  local WALLPAPER_BLURRED_DEST_PATH="$SL_ROOT_DIR/files/wallpaper-blurred.png"
+  apply_wallpaper "$@"
+  _run_matugen
+}
 
-  local wallpaper_override=""
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      -p|--path)
-        wallpaper_override="$2"
-        shift 2
-        ;;
-      -*)
-        echo "Unknown option: $1"
-        return 1
-        ;;
-      *)
-        break
-        ;;
-    esac
-  done
+apply_wallpaper() {
+  local path name=""
+  path="$(_option_value --path -p "$@")"
 
-  local wallpaper_name=""
-  if [ -n "${wallpaper_override:-}" ]; then
-    wallpaper_name="$(_wallpapers_resolve "$wallpaper_override")" || return 1
-    echo -n "$wallpaper_name" > "$SL_WALLPAPER_SELECTED_FILE";
+  if [ -n "$path" ]; then
+    name="$(_store_wallpaper "$path")"
+    echo -n "$name" > "$SL_WALLPAPER_SELECTED_FILE"
   elif [ ! -f "$WALLPAPER_DEST_PATH" ] && [ -f "$SL_WALLPAPER_SELECTED_FILE" ]; then
-    wallpaper_name="$(cat "$SL_WALLPAPER_SELECTED_FILE")"
+    name="$(cat "$SL_WALLPAPER_SELECTED_FILE")"
   fi
 
-  if [ -n "$wallpaper_name" ] && [ -f "$SL_WALLPAPERS_DIR/$wallpaper_name" ]; then
-    rsync -a --delete "$SL_WALLPAPERS_DIR/$wallpaper_name" "$WALLPAPER_DEST_PATH"
+  if [ -n "$name" ] && [ -f "$SL_WALLPAPERS_DIR/$name" ]; then
+    rsync -a "$SL_WALLPAPERS_DIR/$name" "$WALLPAPER_DEST_PATH"
   fi
 
-  magick "$WALLPAPER_DEST_PATH" -scale 10% -blur 0x2.5 -scale 1000% "$WALLPAPER_BLURRED_DEST_PATH"
+  magick "$WALLPAPER_DEST_PATH" -scale 10% -blur 0x2.5 -scale 1000% "$SL_ROOT_DIR/files/wallpaper-blurred.png"
   _reload_program hyprpaper
 }
 
@@ -318,26 +308,19 @@ update_flatpacks() {
   flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
   flatpak update
 
-  # Install per-user flatpak extras from config.env
-  if [[ -n "${SL_USER_FLATPAK_PACKAGES:-}" ]]; then
-    local pkg
-    for pkg in $SL_USER_FLATPAK_PACKAGES; do
-      flatpak install flathub --user -y "$pkg"
-    done
-  fi
+  local pkg
+  for pkg in ${SL_USER_FLATPAK_PACKAGES:-}; do
+    flatpak install flathub --user -y "$pkg"
+  done
 
-  # Apply per-app overrides from config.env
-  if [[ -n "${SL_USER_FLATPAK_OVERRIDES:-}" ]]; then
-    local entry app_id args
-    for entry in $SL_USER_FLATPAK_OVERRIDES; do
-      app_id="${entry%%:*}"
-      args="${entry#*:}"
-      flatpak override "$app_id" --user $args
-    done
-  fi
+  # Entries look like "app.id:--flag"
+  local entry
+  for entry in ${SL_USER_FLATPAK_OVERRIDES:-}; do
+    flatpak override "${entry%%:*}" --user "${entry#*:}"
+  done
 }
 
-setup_containers() {
+_setup_containers() {
   containerd-rootless-setuptool.sh install
   containerd-rootless-setuptool.sh install-buildkit
   systemctl --user enable --now containerd
@@ -345,7 +328,8 @@ setup_containers() {
 }
 
 _install_roslyn() {
-  eval "dotnet tool install --global roslyn-language-server --prerelease 2>/dev/null || dotnet tool update --global roslyn-language-server --prerelease"
+  dotnet tool install --global roslyn-language-server --prerelease 2>/dev/null \
+    || dotnet tool update --global roslyn-language-server --prerelease
 }
 
 setup_dev_env() {
@@ -356,33 +340,21 @@ setup_dev_env() {
   fi
 
   if command -v containerd &>/dev/null || command -v nerdctl &>/dev/null; then
-    run_step setup_containers "setting up containers (containerd + buildkit rootless)"
+    run_step _setup_containers "setting up containers (containerd + buildkit rootless)"
   else
     log_warn "containerd/nerdctl not found — skipping container setup. Set ENABLE_DEV_EXTRAS=true in settings.env and re-run the system setup."
   fi
 }
 
 # Runs every step even if an earlier one failed, then reports overall status.
-# No "run_step ... ||" here: that would disable errexit inside the step.
 reload_all() {
   set +e
-  local failed=0
-  run_step update_bashrc "updating bashrc"
-  ((failed += $?))
-  run_step update_yazi_desktop "installing yazi desktop entry"
-  ((failed += $?))
-  run_step update_packages "updating packages"
-  ((failed += $?))
-  run_step update_python "updating python (pyenv)"
-  ((failed += $?))
-  run_step update_flatpacks "updating flatpacks"
-  ((failed += $?))
-  run_step update_wallpaper "updating wallpaper"
-  ((failed += $?))
-  run_step update_themes "updating themes"
-  ((failed += $?))
-  run_step _reload_program "restarting quickshell" qs
-  ((failed += $?))
+  local step failed=0
+  for step in "${RELOAD_ALL_STEPS[@]}"; do
+    # Not "run_command ... ||": that would disable errexit inside the step
+    run_command "$step"
+    ((failed += $?))
+  done
 
   if [[ $failed -gt 0 ]]; then
     log_err "$failed step(s) failed, see above"
@@ -391,84 +363,24 @@ reload_all() {
 }
 
 usage() {
-  local cmd="${SL_USER_CMD:-sl-user controller}"
   echo "Usage:"
-  echo "  $cmd reload-all"
-  echo "  $cmd config"
-  echo "  $cmd reload-quickshell"
-  echo "  $cmd update-packages"
-  echo "  $cmd update-bashrc"
-  echo "  $cmd update-python"
-  echo "  $cmd update-themes"
-  echo "  $cmd update-flatpacks"
-  echo "  $cmd update-wallpaper --path [path]"
-  echo "  $cmd remove-wallpaper --name [name]"
-  echo "  $cmd switch-theme-mode"
-  echo "  $cmd setup-dev-env"
+  printf '  sl-user controller %s\n' "${COMMANDS[@]}"
 }
 
-case "$SL_THEME_MODE" in
-  dark|light) ;;
-  *)
-    log_err "Unknown theme mode '$SL_THEME_MODE', pick one of [dark/light]"
-    return 1
-    ;;
-esac
+is_command() {
+  local entry
+  for entry in "${COMMANDS[@]}"; do
+    [[ "${entry%% *}" == "$1" ]] && return 0
+  done
+  return 1
+}
 
-_validate_config || exit 1
+if ! is_command "${1:-}"; then
+  usage
+  exit 1
+fi
 
-case "${1:-}" in
-  reload-all)
-    shift
-    run_step reload_all "reloading user profile"
-    ;;
-  config)
-    shift
-    $EDITOR "$SL_ROOT_DIR/config.env"
-    ;;
-  reload-quickshell)
-    shift
-    _reload_program qs
-    ;;
-  update-packages)
-    shift
-    run_step update_packages "updating packages"
-    ;;
-  update-bashrc)
-    shift
-    run_step update_bashrc "updating .bashrc"
-    ;;
-  update-python)
-    shift
-    run_step update_python "updating python (pyenv)"
-    ;;
-  update-themes)
-    shift
-    run_step update_themes "updating themes"
-    ;;
-  update-wallpaper)
-    shift
-    run_step update_wallpaper "updating wallpaper" "$@"
-    _run_matugen
-    ;;
-  update-flatpacks)
-    shift
-    run_step update_flatpacks "updating flatpacks"
-    ;;
-  remove-wallpaper)
-    shift
-    run_step remove_wallpaper "removing wallpaper" "$@"
-    ;;
-  switch-theme-mode)
-    shift
-    run_step switch_theme_mode "switching theme mode"
-    ;;
-  setup-dev-env)
-    shift
-    run_step setup_dev_env "setting up dev environment"
-    ;;
-  *)
-    usage
-    exit 1
-    ;;
-esac
+# "config" must stay usable to repair an invalid config
+[[ "$1" == "config" ]] || _validate_config || exit 1
+
+run_command "$@"

@@ -134,11 +134,6 @@ function M.setup()
       },
     },
     sources = { default = { "lsp", "path", "buffer", "snippets" } },
-    snippets = {
-      expand = function(snippet)
-        require("luasnip").lsp_expand(snippet)
-      end,
-    },
     fuzzy = {
       implementation = "prefer_rust",
       prebuilt_binaries = { download = true },

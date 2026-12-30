@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import ".."
 
 Text {
-  textFormat: Text.RichText
+  textFormat: Text.PlainText
   text: label
   color: Colors.on_background
   font.pixelSize: Settings.fontSize

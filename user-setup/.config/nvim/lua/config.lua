@@ -25,9 +25,7 @@ return {
     guicursor =
     "n-v-c:block,i-ci-ve:block,r-cr:hor20,o:hor50,a:blinkwait700-blinkoff400-blinkon250-Cursor/lCursor,sm:block-blinkwait175-blinkoff150-blinkon175",
     conceallevel = 2,   -- hide concealed text (Obsidian)
-    concealcursor = "", -- don't hide cursor line in markup
     synmaxcol = 300,    -- max column for syntax highlighting
-    winblend = 0,       -- no floating window transparency
 
     -- Scrolling
     scrolloff = 10,     -- keep 10 lines above/below cursor
@@ -39,13 +37,10 @@ return {
     softtabstop = 2,    -- soft tab stop (tab/backspace)
     expandtab = true,   -- spaces instead of tabs
     smartindent = true, -- smart auto-indent
-    autoindent = true,  -- copy indent from current line
 
     -- Search
     ignorecase = true, -- case-insensitive search
     smartcase = true,  -- case-sensitive when uppercase used
-    hlsearch = true,   -- highlight all search matches
-    incsearch = true,  -- show matches as you type
 
     -- Completion
     completeopt = "menuone,noinsert,noselect",
@@ -53,26 +48,15 @@ return {
     pumblend = 10,  -- popup menu transparency
 
     -- Command line
-    cmdheight = 1,                  -- command line height
-    wildmenu = true,                -- tab completion menu
     wildmode = "longest:full,full", -- complete longest match, full list, cycle
 
     -- Files and buffers
-    backup = false,      -- no backup files
     writebackup = false, -- no backup on write
     swapfile = false,    -- no swap files
     undofile = true,     -- persistent undo
-    autoread = true,     -- auto-reload when file changes externally
-    autowrite = false,   -- don't auto-save
-    hidden = true,       -- allow hidden (modified) buffers
 
     -- Editing
-    errorbells = false,             -- no error sounds
-    backspace = "indent,eol,start", -- sensible backspace behavior
-    selection = "inclusive",        -- include last char in selection
     mouse = "a",                    -- enable mouse in all modes
-    modifiable = true,              -- allow buffer modifications
-    autochdir = false,              -- don't auto-change directory
 
     -- Splits
     splitbelow = true, -- horizontal splits go below
@@ -81,7 +65,6 @@ return {
     -- Timing
     updatetime = 300, -- faster swap/trigger interval
     timeoutlen = 500, -- mapping timeout
-    ttimeoutlen = 50, -- key code timeout
 
     -- Folding (requires treesitter)
     foldmethod = "expr",                          -- expression-based folding

@@ -1,96 +1,80 @@
-# Automated Arch Linux Installation
+# system-setup
 
-An automated Arch Linux install and configuration system. Takes a bare metal machine (or VM) from Arch ISO boot to a usable Hyprland desktop with full disk encryption, btrfs snapshots, Unified Kernel Images, and Secure Boot signing.
+Installs Arch with Hyprland and keeps the system up to date.
 
-## Setup
-
-| Feature | Details |
+| | |
 |---|---|
-| **Disk layout** | GPT: 2 GiB EFI + remaining as LUKS2 |
-| **Encryption** | LUKS2 on root partition (`/dev/mapper/cryptroot`) |
-| **Filesystem** | Btrfs with subvolumes: `@`, `@home`, `@swap`, `@var_log`, `@var_cache_pacman` |
-| **Boot** | Unified Kernel Images (UKI) via mkinitcpio, booted directly via UEFI efibootmgr entries |
-| **Secure Boot** | Custom keys via `sbctl`, UKI signing, automatic re-sign via sbctl's built-in pacman hook |
-| **Snapshots** | `timeshift` installed for Btrfs snapshots (manual configuration required) |
-| **Firewall** | `nftables` (default-deny inbound, allow established/loopback/DHCP) |
-| **S.M.A.R.T.** | `smartd` enabled with disk-failure alerts written to `/var/lib/simple-linux/alerts` (world-readable) |
-| **Notifications** | Persistent reminders via `sl-notifications` — `set <name> <seconds> <msg>` starts a countdown, `reset <name>` restarts it, `remove <name>` deletes, and `list` shows each reminder and when it next fires. Built-in weekly "update" and monthly "btrfs" reminders are seeded by `sl-system-sync`; due reminders surface as desktop notifications on every login. |
-| **Desktop** | Hyprland, PipeWire audio, Bluetooth |
+| **Disk** | GPT: 2 GiB EFI, the rest is LUKS2 |
+| **Filesystem** | Btrfs: `@`, `@home`, `@swap`, `@var_log`, `@var_cache_pacman` |
+| **Boot** | Unified Kernel Images started directly by UEFI, signed with `sbctl` |
+| **Firewall** | `nftables`, inbound denied by default |
+| **Snapshots** | `timeshift` is installed, but you need to configure it |
+| **Disk health** | `smartd` failures show up as desktop notifications |
 
-## Prerequisites
+## Install
 
-- **UEFI** boot (BIOS/CSM is not supported)
-- **Arch Linux ISO** booted (for Phase 1)
-- **Secure Boot in Setup Mode** — enable in UEFI firmware before running Phase 2
-- **All data backed up** — the target drive will be **completely wiped**
-- Network connectivity (Ethernet or pre-configured WiFi)
+You need UEFI, a network connection and Secure Boot in Setup Mode before step 4.
 
-## Quick Start
+> **The target drive is completely wiped.** Back up your data first.
 
-### 1. Boot Arch ISO, clone the repo
+1. Boot the Arch ISO and clone the repo:
 
-```bash
-git clone <repo-url> /tmp/simple-linux
-cd /tmp/simple-linux/system-setup
-```
+   ```bash
+   git clone <repo-url> /tmp/simple-linux
+   cd /tmp/simple-linux/system-setup
+   ```
 
-### 2. Configure
+2. Set your options in `settings.env` (see [Settings](#settings)).
 
-Copy the settings you want to change from `settings.default.env` into
-`settings.env` and edit them there (otherwise settings will get overwritten on repo updates). The critical settings are:
+3. Install the base system. It asks for passwords, then reboots when done:
 
-- `CHECKED` — must be `"true"` for scripts to run (safety gate)
-- `DRIVE` — target disk (e.g. `/dev/nvme0n1`, `/dev/sda`)
-- `TIMEZONE`, `HOSTNAME`, `ADMIN_USER` — personalize these
-- `ENABLE_GAMING` — set to `"true"` to install steam, gamescope, lact, and enable gaming group restrictions (only gaming user has access to steam)
-- `ENABLE_DEV_EXTRAS` — set to `"true"` to install container tooling and additional development tools
+   ```bash
+   ./setup.sh
+   ```
 
-> See `settings.default.env` for the full list of tunable settings.
+   To skip the prompts, export `SETUP_LUKS_PASSWORD`, `SETUP_ROOT_PASSWORD` and `SETUP_PASSWORD_<admin user>`.
 
-### 3. Provide passwords
+4. Log in as the admin user and install the desktop, drivers and packages:
 
-Passwords are set via environment variables, or prompted during installation if not provided beforehand.
+   ```bash
+   sudo sl-system sync
+   ```
 
-**Phase 1** (run from Arch ISO — `./setup.sh`):
-**Phase 2** (after reboot, before running `sudo sl-system sync`):
+5. Set passwords for the other desktop users with `sudo passwd <user>`, then reboot.
 
-### 4. Run (2 invocations)
+6. Run [user-setup](../user-setup/README.md) as each desktop user.
 
-```bash
-# Phase 1: Partition, encrypt, install base system (from Arch ISO)
-./setup.sh
+## Settings
 
-# ── Machine reboots into new system, login as admin ──
+Copy what you want to change from `settings.default.env` into `settings.env`. The defaults file is overwritten on update, `settings.env` is not. After installation both are in `/etc/simple-linux/`.
 
-# Phase 2: Install Hyprland DE, GPU drivers, packages (from installed system)
-sudo sl-system sync
-```
+| Setting | Description |
+|---|---|
+| `CHECKED` | Must be `"true"` or the installer won't run |
+| `DRIVE` | Disk to install on, e.g. `/dev/nvme0n1` |
+| `TIMEZONE`, `HOSTNAME`, `ADMIN_USER` | Basic system identity |
+| `DESKTOP_USERS` | Users to create, with their groups |
+| `ENABLE_GAMING` | Steam, gamescope and lact; only `GAMING_USERS` can run Steam |
+| `ENABLE_DEV_EXTRAS` | Container, VM and development tools |
+| `ADDITIONAL_PACKAGES` | Extra packages to install |
 
-> Phase 2 is safe to re-run — all pacman installs use `--needed` and user creation
-> skips existing users.
-
-### Updating
-
-`sl-system sync` is the single command for both updating simple-linux itself and
-applying your configuration. On each run it checks `/opt/simple-linux` (this epo) for new
-commits and, if any are available, asks before pulling:
+## Update
 
 ```bash
-sudo sl-system sync             # checks for updates, prompts, then applies config
-sudo sl-system sync --check     # only compare local repo to remote (no changes)
-sudo sl-system sync --no-update # skips pacman -Syu
+sudo sl-system sync             # update simple-linux (asks first) and the system, apply settings
+sudo sl-system sync --no-update # same, without pacman -Syu
+sudo sl-system sync --check     # only check for a new simple-linux version; exits 1 if there is one
 ```
 
-When a new version is available you're asked interactively; answering "no" skips
-the pull and continues applying your current configuration. `--check` only
-compares the local clone against the remote and exits non-zero when an update is
-available, so it can be used from cron.
+You also get a notification at login when a new version is available.
 
-At login, Quickshell runs `sl-system notifications check-update`, a read-only check that
-notifies you when a new version is available in `/opt/simple-linux`.
+## Reminders
 
-#### Overrides (`settings.env`)
+Due reminders show up as notifications on every login until reset. A weekly `update` and a monthly `btrfs` reminder are built in, `sync` resets `update`.
 
-`/etc/simple-linux/settings.default.env` is **managed and overwritten on update** — don't
-edit it. Put your changes in `/etc/simple-linux/settings.env`, which is
-sourced right after `settings.default.env` and never overwritten.
+```bash
+sl-system notifications list
+sudo sl-system notifications set <name> <seconds> <message>
+sudo sl-system notifications reset <name>
+sudo sl-system notifications remove <name>
+```
