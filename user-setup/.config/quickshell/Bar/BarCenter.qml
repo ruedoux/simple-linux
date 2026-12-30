@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Hyprland
-import "../Containers"
 import ".."
 
 Item {
@@ -16,21 +15,11 @@ Item {
     Repeater {
       model: Settings.workspaceNumber
 
-      ContainerRectangle {
+      BarButton {
         Layout.preferredWidth: Settings.marginBig * Settings.workspaceNumber.toString().length
-        color: isActive ? Colors.primary : Colors.background
-        property bool isActive: Hyprland.focusedWorkspace?.id === (index + 1)
-
-        ContainerLabel {
-          text: index + 1
-          color: parent.isActive ? Colors.on_primary : Colors.on_background
-          anchors.centerIn: parent
-        }
-
-        MouseArea {
-          anchors.fill: parent
-          onClicked: Hyprland.dispatch("hl.dsp.focus({ workspace = "+ (index + 1) + " })")
-        }
+        text: index + 1
+        active: Hyprland.focusedWorkspace?.id === (index + 1)
+        onClicked: Hyprland.dispatch("hl.dsp.focus({ workspace = "+ (index + 1) + " })")
       }
     }
   }

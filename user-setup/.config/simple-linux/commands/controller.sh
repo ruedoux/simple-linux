@@ -121,7 +121,10 @@ _wallpapers_resolve() {
 
 _run_matugen() {
   mkdir -p "$HOME/.config/oh-my-posh"
-  matugen image "$WALLPAPER_DEST_PATH" --verbose --prefer saturation --mode "$SL_THEME_MODE";
+  matugen image "$WALLPAPER_DEST_PATH" --verbose --prefer saturation --mode "$SL_THEME_MODE"
+
+  # Running Qt6 apps re-read their palette when a file appears or disappears in this directory
+  rm "$(mktemp -p "$HOME/.config/qt6ct")"
 }
 
 _validate_config() {
@@ -219,8 +222,6 @@ update_themes() {
   gsettings set org.gnome.desktop.interface icon-theme "$SL_ICON_THEME"
   gsettings set org.gnome.desktop.interface text-scaling-factor "$SL_UI_SCALE"
   gsettings set org.gnome.desktop.interface font-name "$SL_FONT $SL_FONT_SIZE"
-
-  _reload_program qs
 }
 
 remove_wallpaper() {
@@ -379,6 +380,8 @@ reload_all() {
   run_step update_wallpaper "updating wallpaper"
   ((failed += $?))
   run_step update_themes "updating themes"
+  ((failed += $?))
+  run_step _reload_program "restarting quickshell" qs
   ((failed += $?))
 
   if [[ $failed -gt 0 ]]; then

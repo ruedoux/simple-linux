@@ -12,21 +12,10 @@ Item {
     anchors.verticalCenter: parent.verticalCenter
     spacing: Settings.marginSmall
  
-    ContainerRectangle {
-      implicitWidth: menuLabel.implicitWidth + Settings.marginBig
-      color: EventBus.menuVisible ? Colors.primary : Colors.background
-
-      ContainerLabel {
-        id: menuLabel
-        color: EventBus.menuVisible ? Colors.on_primary : Colors.on_background
-        text: "󰣇"
-        anchors.centerIn: parent
-      }
-
-      MouseArea {
-        anchors.fill: parent
-        onClicked: { EventBus.menuVisible = !EventBus.menuVisible }
-      }
+    BarButton {
+      text: "󰣇"
+      active: EventBus.menuVisible
+      onClicked: EventBus.menuVisible = !EventBus.menuVisible
     }
 
     ContainerRectangle {

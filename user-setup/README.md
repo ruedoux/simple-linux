@@ -31,7 +31,7 @@ Central management hub at `~/.config/simple-linux/commands/controller.sh`, reach
 | `update-python` | Installs Python via pyenv, sets global version, upgrades pip |
 | `update-wallpaper --path <file>` | Set wallpaper, generate blurred variant via ImageMagick, reload hyprpaper, regenerate Material Design colors via matugen |
 | `remove-wallpaper --name <name>` | Delete a stored wallpaper (not the active one) |
-| `update-themes` | Set GTK/Qt gsettings, render all templates, run matugen, reload Quickshell |
+| `update-themes` | Set GTK/Qt gsettings, render all templates, run matugen. Quickshell picks up the changes itself |
 | `switch-theme-mode` | Toggles `dark ↔ light` in `config.env`, re-themes everything |
 | `config` | Opens `config.env` in `$EDITOR` |
 | `reload-quickshell` | Kills and restarts the Quickshell desktop shell |
@@ -69,7 +69,7 @@ Theming is a matugen pipeline driven by a wallpaper image.
 1. **GTK settings** — `gsettings` for GTK theme, color scheme, cursor, icon theme, font, UI scale
 2. **Template rendering** — `envsubst` replaces all `${SL_*}` variables in config templates (Kitty, Qt, Kvantum, Hyprland env overrides, Quickshell settings)
 3. **matugen** — `matugen image <wallpaper> --prefer saturation --mode <dark|light>` extracts colors into `colors.css` and `colors.conf`
-4. **Reload** — Quickshell restarted to pick up new colors
+4. **Reload** — Quickshell applies new colors live from `colors.json`, and reloads itself if `Settings.qml` changed
 
 Rendered files (e.g. `Settings.qml`, `kitty.conf`, `colors.lua`) are not in the repo: edit the templates instead.
 

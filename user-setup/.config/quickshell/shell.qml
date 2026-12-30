@@ -1,4 +1,6 @@
 //@ pragma UseQApplication
+// Tray menus: Kvantum only loads its theme at startup, Fusion follows the live qt6ct palette
+//@ pragma Env QT_STYLE_OVERRIDE = Fusion
 import Quickshell
 import Quickshell.Io
 import QtQuick

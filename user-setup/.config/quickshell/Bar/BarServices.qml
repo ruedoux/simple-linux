@@ -1,6 +1,7 @@
 pragma Singleton
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import QtQuick
 import ".."
 
@@ -9,7 +10,8 @@ Singleton {
   property int memUsage: 0
   property string network: "None"
   property string volume: "0%"
-  property string windowTitle: ""
+  // Not Hyprland.activeToplevel: that keeps the old window on empty workspaces
+  readonly property string windowTitle: ToplevelManager.activeToplevel?.title ?? ""
   
   readonly property alias volumeApp: volumeApp
   readonly property alias processApp: processApp
@@ -45,13 +47,6 @@ Singleton {
     id: networkProcess
     command: ["sh", Qt.resolvedUrl("scripts/net.sh").toString().replace("file://", "")]
     stdout: SplitParser { onRead: data => { network = data } }
-    Component.onCompleted: running = true
-  }
-
-  Process {
-    id: windowProcess
-    command: ["sh", Qt.resolvedUrl("scripts/window-events.sh").toString().replace("file://", "")]
-    stdout: SplitParser { onRead: data => windowTitle = data }
     Component.onCompleted: running = true
   }
 

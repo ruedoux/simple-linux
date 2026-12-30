@@ -16,127 +16,47 @@ Item {
     anchors.verticalCenter: parent.verticalCenter
     spacing: Settings.marginSmall
 
-    ContainerRectangle {
-      implicitWidth: themeModeRow.implicitWidth + Settings.marginBig
+    BarButton {
+      text: "󰃜"
+      onClicked: EventBus.runDetached([Settings.slUserPath, "controller", "switch-theme-mode"], Settings.logPath)
+    }
+
+    BarButton {
+      text: "󰸉"
+      active: EventBus.wallpaperVisible
+      onClicked: EventBus.wallpaperVisible = !EventBus.wallpaperVisible
+    }
+
+    BarButton {
+      id: systemUsage
+      text: "󰍛" + String(BarServices.cpuUsage).padStart(3) + "%"
+      active: BarServices.processApp.running
+      onClicked: BarServices.processApp.running = !BarServices.processApp.running
 
       ContainerLabel {
-        id: themeModeRow
-        anchors.centerIn: parent
-        text: "󰃜"
-      }
-
-      MouseArea {
-        anchors.fill: parent
-        onClicked: {
-          EventBus.runDetached([Settings.slUserPath, "controller", "switch-theme-mode"], Settings.logPath)
-        }
+        text: "" + String(BarServices.memUsage).padStart(3) + "%"
+        color: systemUsage.contentColor
       }
     }
 
-    ContainerRectangle {
-      implicitWidth: wallpaperRow.implicitWidth + Settings.marginBig
-      color: EventBus.wallpaperVisible ? Colors.primary : Colors.background
-
-      ContainerLabel {
-        id: wallpaperRow
-        anchors.centerIn: parent
-        color: EventBus.wallpaperVisible ? Colors.on_primary : Colors.on_background
-        text: "󰸉"
-      }
-
-      MouseArea {
-        anchors.fill: parent
-        onClicked: {
-          EventBus.wallpaperVisible = !EventBus.wallpaperVisible
-        }
-      }
+    BarButton {
+      text: " " + String(BarServices.volume).padStart(3) + "%"
+      active: BarServices.volumeApp.running
+      onClicked: BarServices.volumeApp.running = !BarServices.volumeApp.running
     }
 
-    ContainerRectangle {
-      implicitWidth: statusRow.implicitWidth + Settings.marginBig
-      color: BarServices.processApp.running ? Colors.primary : Colors.background
-
-      RowLayout {
-        id: statusRow
-        anchors.centerIn: parent
-        spacing: Settings.marginMedium
-
-        ContainerLabel {
-          text: "󰍛" + String(BarServices.cpuUsage).padStart(3) + "%"
-          color: BarServices.processApp.running ? Colors.on_primary : Colors.on_background
-        }
-
-        ContainerLabel {
-          text: "" + String(BarServices.memUsage).padStart(3) + "%"
-          color: BarServices.processApp.running ? Colors.on_primary : Colors.on_background
-        }
-      }
-
-      MouseArea {
-        anchors.fill: parent
-        onClicked: {
-          BarServices.processApp.running = !BarServices.processApp.running
-        }
-      }
-    }
-
-    ContainerRectangle {
-      implicitWidth: volumeRow.implicitWidth + Settings.marginBig
-      color: BarServices.volumeApp.running ? Colors.primary : Colors.background
-
-      ContainerLabel {
-        id: volumeRow
-        anchors.centerIn: parent
-        color: BarServices.volumeApp.running ? Colors.on_primary : Colors.on_background
-        text: " " + String(BarServices.volume).padStart(3) + "%"
-      }
-
-      MouseArea {
-        anchors.fill: parent
-        onClicked: {
-          BarServices.volumeApp.running = !BarServices.volumeApp.running
-        }
-      }
-    }
-
-    ContainerRectangle {
-      implicitWidth: networkRow.implicitWidth + Settings.marginBig
-      color: BarServices.networkApp.running ? Colors.primary : Colors.background
-
-      ContainerLabel {
-        id: networkRow
-        anchors.centerIn: parent
-        text: "󰣺 " + BarServices.network
-        color: BarServices.networkApp.running ? Colors.on_primary : Colors.on_background
-      }
-
-      MouseArea {
-        anchors.fill: parent
-        onClicked: {
-          BarServices.networkApp.running = !BarServices.networkApp.running
-        }
-      }
+    BarButton {
+      text: "󰣺 " + BarServices.network
+      active: BarServices.networkApp.running
+      onClicked: BarServices.networkApp.running = !BarServices.networkApp.running
     }
 
     Tray {}
 
-    ContainerRectangle {
-      implicitWidth: notificationRow.implicitWidth + Settings.marginBig
-      color: (EventBus.notificationCenterVisible || hasUnreadNotifications) ? Colors.primary : Colors.background
-
-      ContainerLabel {
-        id: notificationRow
-        anchors.centerIn: parent
-        color: (EventBus.notificationCenterVisible || hasUnreadNotifications) ? Colors.on_primary : Colors.on_background
-        text: ""
-      }
-
-      MouseArea {
-        anchors.fill: parent
-        onClicked: {
-          EventBus.notificationCenterVisible = !EventBus.notificationCenterVisible
-        }
-      }
+    BarButton {
+      text: ""
+      active: EventBus.notificationCenterVisible || hasUnreadNotifications
+      onClicked: EventBus.notificationCenterVisible = !EventBus.notificationCenterVisible
     }
 
     ContainerRectangle {
